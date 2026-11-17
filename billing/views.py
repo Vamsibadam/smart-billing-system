@@ -2,7 +2,11 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils import timezone
-from .serializers import BillingSerializer,DiscountSerializer
+from .serializers import (
+    BillingSerializer,
+    DiscountSerializer,
+    PaymentMethodSerializer,
+)
 from .services import create_bill,create_pending_invoice_message
 
 from rest_framework import generics
@@ -14,6 +18,7 @@ from .models import (
     Payment,
     TransactionItem,
     TransactionItemIngredient,
+    PaymentMethod,
 )
 from .history_serializers import (
     TransactionHistorySerializer,
@@ -1116,3 +1121,35 @@ class WhatsAppWebhookAPIView(APIView):
                 "updated_at",
             ]
         )
+
+# ============================================================
+# PAYMENT METHODS
+# ============================================================
+
+class PaymentMethodListCreateAPIView(
+    generics.ListCreateAPIView
+):
+
+    serializer_class = PaymentMethodSerializer
+
+    def get_queryset(self):
+
+        queryset = PaymentMethod.objects.all().order_by("id")
+
+        include_inactive = self.request.query_params.get(
+            "include_inactive"
+        )
+
+        if include_inactive != "true":
+            queryset = queryset.filter(
+                is_active=True
+            )
+
+        return queryset
+
+
+class PaymentMethodDetailAPIView(
+    generics.RetrieveUpdateDestroyAPIView
+):
+    queryset = PaymentMethod.objects.all()
+    serializer_class = PaymentMethodSerializer

@@ -26,19 +26,19 @@ function Sidebar({ onNavigate, isMobileTray }) {
   const username = localStorage.getItem("username") || "Operator_01";
 
   const menuItems = [
-    { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
-    { name: "Billing", path: "/billing", icon: Receipt },
-    { name: "Bill History", path: "/bill-history", icon: History },
-    { name: "Products", path: "/products", icon: Package },
-    { name: "Ingredients", path: "/ingredients", icon: UtensilsCrossed },
-    { name: "Inventory", path: "/inventory", icon: Boxes },
-    { name: "Engagement", path: "/engagement", icon: Megaphone },
-    { name: "Reports", path: "/reports", icon: FileText },
-    { name: "Settings", path: "/settings", icon: Settings },
+    { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard, color: "text-blue-600 bg-blue-500/10" },
+    { name: "Billing", path: "/billing", icon: Receipt, color: "text-orange-600 bg-orange-500/10" },
+    { name: "Bill History", path: "/bill-history", icon: History, color: "text-amber-600 bg-amber-500/10" },
+    { name: "Products", path: "/products", icon: Package, color: "text-indigo-600 bg-indigo-500/10" },
+    { name: "Ingredients", path: "/ingredients", icon: UtensilsCrossed, color: "text-emerald-600 bg-emerald-500/10" },
+    { name: "Inventory", path: "/inventory", icon: Boxes, color: "text-teal-600 bg-teal-500/10" },
+    { name: "Engagement", path: "/engagement", icon: Megaphone, color: "text-pink-600 bg-pink-500/10" },
+    { name: "Reports", path: "/reports", icon: FileText, color: "text-violet-600 bg-violet-500/10" },
+    { name: "Settings", path: "/settings", icon: Settings, color: "text-slate-700 bg-slate-500/10" },
   ];
 
   /* =========================================================
-      MOBILE / TABLET BOTTOM TRAY MODAL
+      MOBILE / PHONE VIEW: LUMINOUS CRYSTAL GLASS DRAWER
   ========================================================== */
   if (isMobileTray) {
     return (
@@ -48,61 +48,45 @@ function Sidebar({ onNavigate, isMobileTray }) {
           w-full
           max-w-2xl
           mx-auto
-          rounded-t-[32px] sm:rounded-t-[40px]
-          bg-slate-900/95
+          rounded-t-[32px]
+          bg-white/75
           backdrop-blur-2xl
-          border-t border-x border-white/20
+          border-t border-x border-white/90
           px-4 sm:px-6
-          pt-3
-          pb-6 sm:pb-8
-          shadow-[0_-20px_60px_rgba(0,0,0,0.6)]
-          flex flex-col gap-3.5 sm:gap-4
-          text-white
+          pt-2.5
+          pb-5
+          shadow-[0_-20px_50px_-10px_rgba(15,23,42,0.28),inset_0_1px_0_rgba(255,255,255,1)]
+          flex flex-col gap-3.5
+          text-slate-800
           overflow-hidden
         "
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Ambient Glows */}
-        <div className="absolute top-0 right-10 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-10 w-48 h-48 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
+        {/* Soft Warm-Cool Refraction Mesh */}
+        <div className="pointer-events-none absolute -top-20 -right-10 h-44 w-44 rounded-full bg-gradient-to-br from-orange-400/25 to-amber-300/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-gradient-to-tr from-indigo-500/20 to-sky-400/20 blur-3xl" />
 
-        {/* Pull Handle */}
-        <div
-          onClick={onNavigate}
-          className="mx-auto w-10 sm:w-12 h-1.5 rounded-full bg-white/30 shrink-0 cursor-pointer hover:bg-white/50 transition-colors"
-        />
-
-        {/* Top Header Card */}
-        <div className="relative z-10 flex items-center justify-between px-1">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-orange-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
-              <User size={16} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                  Signed in as
-                </p>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              </div>
-              <h3 className="text-xs sm:text-sm font-bold text-white max-w-[200px] truncate">
-                {username}
-              </h3>
-            </div>
-          </div>
-
+        {/* Pull Handle & Close Header */}
+        <div className="relative z-10 flex items-center justify-between pt-0.5">
+          <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 pl-1">
+            Quick Menu
+          </span>
+          <div
+            onClick={onNavigate}
+            className="w-10 h-1.5 rounded-full bg-slate-400/40 hover:bg-slate-400/70 transition-colors cursor-pointer"
+          />
           <button
             type="button"
             onClick={onNavigate}
-            aria-label="Close"
-            className="w-8 h-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-slate-300 hover:text-white active:scale-95 transition-all cursor-pointer"
+            aria-label="Close menu"
+            className="w-7 h-7 rounded-full bg-white/80 hover:bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center text-slate-500 hover:text-slate-900 active:scale-90 transition-all cursor-pointer"
           >
-            <X size={16} />
+            <X size={14} strokeWidth={2.5} />
           </button>
         </div>
 
-        {/* Touch Grid: 3 cols on phones, 4-5 cols on tablets */}
-        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 sm:gap-3 max-h-[60vh] sm:max-h-[50vh] overflow-y-auto py-1 scrollbar-none">
+        {/* Translucent Glass Tile Grid */}
+        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-4 landscape:grid-cols-5 gap-2.5 max-h-[58vh] landscape:max-h-[50vh] overflow-y-auto py-0.5 scrollbar-none">
           {menuItems.map((item) => {
             const isActive = location.pathname === item.path;
             const Icon = item.icon;
@@ -112,20 +96,29 @@ function Sidebar({ onNavigate, isMobileTray }) {
                 key={item.name}
                 to={item.path}
                 onClick={onNavigate}
-                className={`flex flex-col items-center justify-center p-2.5 sm:p-3.5 rounded-2xl border transition-all duration-200 active:scale-95 text-center ${
+                className={`group flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border transition-all duration-200 active:scale-95 text-center ${
                   isActive
-                    ? "bg-gradient-to-br from-orange-500 to-indigo-600 border-white/30 text-white shadow-lg shadow-indigo-500/30"
-                    : "bg-white/[0.06] border-white/10 text-slate-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-slate-900 border-slate-800 text-white shadow-[0_10px_22px_-6px_rgba(15,23,42,0.4)]"
+                    : "bg-white/65 hover:bg-white/95 border-white/80 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)] text-slate-700"
                 }`}
               >
                 <div
-                  className={`p-2 rounded-xl mb-1 sm:mb-1.5 ${
-                    isActive ? "bg-white/20 text-white" : "text-slate-400"
+                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-1.5 transition-transform duration-200 group-hover:scale-105 ${
+                    isActive
+                      ? "bg-gradient-to-tr from-orange-500 to-indigo-500 text-white shadow-sm"
+                      : item.color
                   }`}
                 >
-                  <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
+                  <Icon
+                    className="w-4 h-4 sm:w-5 sm:h-5"
+                    strokeWidth={isActive ? 2.4 : 2.1}
+                  />
                 </div>
-                <span className="text-[10.5px] sm:text-xs font-bold tracking-tight line-clamp-1">
+                <span
+                  className={`text-[10.5px] sm:text-xs font-extrabold tracking-tight line-clamp-1 ${
+                    isActive ? "text-white" : "text-slate-700"
+                  }`}
+                >
                   {item.name}
                 </span>
               </Link>
@@ -133,15 +126,32 @@ function Sidebar({ onNavigate, isMobileTray }) {
           })}
         </div>
 
-        {/* Bottom Action Bar */}
-        <div className="relative z-10 pt-1">
+        {/* Glass Operator & Logout Pill */}
+        <div className="relative z-10 flex items-center justify-between gap-3 rounded-2xl bg-white/70 backdrop-blur-md border border-white/90 p-2 pl-3 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <User size={14} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none">
+                  Signed In
+                </span>
+              </div>
+              <p className="text-xs font-black text-slate-800 truncate mt-0.5">
+                {username}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={logout}
-            className="w-full flex items-center justify-center gap-2 py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white text-xs sm:text-sm font-black shadow-lg shadow-rose-900/30 active:scale-95 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black shadow-sm shadow-rose-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
           >
-            <span>Terminate Session</span>
-            <LogOut size={16} />
+            <span>Logout</span>
+            <LogOut size={13} strokeWidth={2.5} />
           </button>
         </div>
       </div>
@@ -149,7 +159,7 @@ function Sidebar({ onNavigate, isMobileTray }) {
   }
 
   /* =========================================================
-      ADAPTIVE DESKTOP & TABLET SIDEBAR
+      ADAPTIVE DESKTOP & TABLET SIDEBAR (100% UNTOUCHED)
   ========================================================== */
   return (
     <aside
@@ -243,7 +253,7 @@ function Sidebar({ onNavigate, isMobileTray }) {
           </div>
         </div>
 
-        {/* Scrollable Navigation Menu (Adapts to any height) */}
+        {/* Scrollable Navigation Menu */}
         <div className="relative z-10 flex-1 min-h-0 overflow-y-auto scrollbar-none space-y-1 md:space-y-1.5 pr-0.5">
           {menuItems.map((item) => {
             const isActive = location.pathname === item.path;
@@ -271,12 +281,10 @@ function Sidebar({ onNavigate, isMobileTray }) {
                   }
                 `}
               >
-                {/* Active Indicator Beacon */}
                 {isActive && (
                   <div className="absolute right-3 md:right-4 w-1.5 h-1.5 bg-indigo-400 rounded-full shadow-[0_0_8px_#818cf8]" />
                 )}
 
-                {/* Icon */}
                 <div
                   className={`transition-all duration-200 group-hover:scale-105 shrink-0 ${
                     isActive
@@ -287,7 +295,6 @@ function Sidebar({ onNavigate, isMobileTray }) {
                   <Icon className="w-4 h-4 md:w-5 md:h-5 lg:w-[22px] lg:h-[22px]" />
                 </div>
 
-                {/* Title */}
                 <span className="truncate transition-colors duration-200">
                   {item.name}
                 </span>

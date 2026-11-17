@@ -12,6 +12,14 @@ import {
   RotateCcw,
 } from "lucide-react";
 
+const getRouteTabIndex = (pathname) => {
+  if (pathname === "/dashboard") return 0;
+  if (pathname === "/products") return 1;
+  if (pathname === "/billing") return 2;
+  if (pathname === "/reports") return 3;
+  return 4;
+};
+
 function MainLayout({ children }) {
   const [posMode, setPosMode] = useState(
     localStorage.getItem("pos_mode") === "true"
@@ -24,11 +32,29 @@ function MainLayout({ children }) {
   const location = useLocation();
   const scrollContainerRef = useRef(null);
 
+  const targetIndex = mobileMenuOpen ? 4 : getRouteTabIndex(location.pathname);
+
+  // Start slider at the last saved index so CSS transitions smoothly to the new route
+  const [visualIndex, setVisualIndex] = useState(() => {
+    const saved = sessionStorage.getItem("capsule_tab_idx");
+    return saved !== null ? Number(saved) : targetIndex;
+  });
+
+  useEffect(() => {
+    const frameId = requestAnimationFrame(() => {
+      setVisualIndex(targetIndex);
+      if (!mobileMenuOpen) {
+        sessionStorage.setItem("capsule_tab_idx", String(targetIndex));
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [targetIndex, mobileMenuOpen]);
+
   // Detect short landscape (phones rotated sideways)
   useEffect(() => {
     const checkOrientation = () => {
       const isLandscape = window.innerWidth > window.innerHeight;
-      const isShort = window.innerHeight < 550; // Typical phone height in landscape
+      const isShort = window.innerHeight < 550;
       setIsShortLandscape(isLandscape && isShort);
     };
 
@@ -68,50 +94,57 @@ function MainLayout({ children }) {
     }, 220);
   };
 
-  const isBillingActive = location.pathname === "/billing";
-
-  // Desktop sidebar should ONLY show if width >= 768px AND height >= 550px (tablets/laptops/PCs)
   const showDesktopSidebar = !posMode && !isShortLandscape;
 
   return (
     <div className="h-screen w-full overflow-hidden antialiased bg-[#F4F5F8]">
       <style>{`
-        @keyframes iosFabPulse {
-          0%, 100% {
-            transform: scale3d(1, 1, 1);
-            box-shadow: 0 8px 24px rgba(249, 115, 22, 0.45);
-          }
-          50% {
-            transform: scale3d(1.035, 1.035, 1);
-            box-shadow: 0 12px 30px rgba(99, 102, 241, 0.55), 0 0 16px rgba(249, 115, 22, 0.4);
-          }
-        }
         @keyframes traySlideUp {
-          from { transform: translate3d(0, 100%, 0); opacity: 0.8; }
+          from { transform: translate3d(0, 100%, 0); opacity: 0.85; }
           to { transform: translate3d(0, 0, 0); opacity: 1; }
         }
         @keyframes traySlideDown {
           from { transform: translate3d(0, 0, 0); opacity: 1; }
           to { transform: translate3d(0, 100%, 0); opacity: 0; }
         }
-        .tray-open-anim { animation: traySlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-        .tray-close-anim { animation: traySlideDown 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; }
-        .ios-spring { transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.18s ease; }
-        .ios-fab-anim { animation: iosFabPulse 3.5s ease-in-out infinite; }
+        @keyframes pageFadeSlide {
+          from { opacity: 0.7; transform: translate3d(0, 6px, 0); }
+          to { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+        .tray-open-anim {
+          animation: traySlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          will-change: transform, opacity;
+        }
+        .tray-close-anim {
+          animation: traySlideDown 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+          will-change: transform, opacity;
+        }
+        .page-enter-anim {
+          animation: pageFadeSlide 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          will-change: transform, opacity;
+        }
+        .capsule-slider {
+          transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.28s ease, box-shadow 0.28s ease;
+          will-change: transform;
+        }
       `}</style>
 
       {/* =====================================================
           LANDSCAPE PHONE OVERLAY NOTICE
       ====================================================== */}
       {isShortLandscape && (
-        <div className="fixed top-2 right-3 z-[9999] bg-slate-900/90 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-[10px] font-bold border border-white/20 shadow-lg flex items-center gap-1.5 pointer-events-none">
-          <RotateCcw size={12} className="text-orange-400 animate-spin" style={{ animationDuration: '4s' }} />
-          <span>Rotate to portrait for best experience</span>
+        <div className="fixed top-2 right-3 z-[9999] bg-slate-900/90 backdrop-blur-md text-white px-3 py-1 rounded-full text-[10px] font-bold border border-white/15 shadow-lg flex items-center gap-1.5 pointer-events-none">
+          <RotateCcw
+            size={11}
+            className="text-orange-400 animate-spin"
+            style={{ animationDuration: "4s" }}
+          />
+          <span>Portrait recommended</span>
         </div>
       )}
 
       {/* =====================================================
-          DESKTOP & TABLET SIDEBAR (Hidden on landscape phones)
+          DESKTOP & TABLET SIDEBAR
       ====================================================== */}
       {showDesktopSidebar && (
         <aside className="fixed left-0 top-0 z-40 hidden md:block w-64 lg:w-72 xl:w-80 h-screen">
@@ -129,7 +162,7 @@ function MainLayout({ children }) {
       >
         {/* Top Navbar */}
         {showDesktopSidebar && (
-          <header className="relative z-30 flex-shrink-0 px-2 pt-2 sm:px-4 sm:pt-4">
+          <header className="relative z-30 flex-shrink-0 p-0 lg:px-4 lg:pt-4">
             <Navbar />
           </header>
         )}
@@ -145,8 +178,9 @@ function MainLayout({ children }) {
             }`}
           >
             <div
-              className={`relative z-10 w-full min-w-0 ${
-                isShortLandscape ? "pb-20" : "pb-32 md:pb-6"
+              key={location.pathname}
+              className={`page-enter-anim relative z-10 w-full min-w-0 ${
+                isShortLandscape ? "pb-16" : "pb-24 md:pb-6"
               } ${posMode ? "p-2 sm:p-4" : "p-0"}`}
             >
               {children}
@@ -155,31 +189,70 @@ function MainLayout({ children }) {
         </main>
 
         {/* =====================================================
-            MOBILE / LANDSCAPE GLASS BAR
+            COMPACT FLOATING CAPSULE WITH PERSISTENT SLIDING PILL
         ====================================================== */}
         {!posMode && (
           <div
             className={`${
               showDesktopSidebar ? "md:hidden" : "flex"
-            } fixed bottom-3 inset-x-0 z-40 px-3 flex justify-center pointer-events-none`}
+            } fixed bottom-3 inset-x-0 z-40 px-4 flex justify-center pointer-events-none`}
           >
             <nav
-              className={`pointer-events-auto relative flex items-center justify-between gap-1.5 w-full max-w-[400px] ${
-                isShortLandscape ? "h-[54px] px-3 rounded-[24px]" : "h-[70px] px-2.5 rounded-[34px]"
-              } bg-slate-900/75 backdrop-blur-2xl border border-white/20 shadow-[0_20px_45px_rgba(0,0,0,0.45)]`}
+              className={`
+                pointer-events-auto
+                relative
+                grid grid-cols-5 items-center
+                w-full max-w-[340px]
+                ${isShortLandscape ? "h-[46px] p-1" : "h-[56px] p-1.5"}
+                rounded-full
+                bg-slate-900/85
+                backdrop-blur-2xl
+                border border-white/15
+                shadow-[0_14px_34px_-6px_rgba(15,23,42,0.5),inset_0_1px_0_rgba(255,255,255,0.18)]
+              `}
             >
+              {/* Gliding Spring Indicator Pill */}
+              <div
+                style={{
+                  transform: `translate3d(${visualIndex * 100}%, 0, 0)`,
+                }}
+                className={`
+                  capsule-slider
+                  pointer-events-none
+                  absolute
+                  ${
+                    isShortLandscape
+                      ? "inset-y-1 left-1 w-[calc(20%-1.6px)]"
+                      : "inset-y-1.5 left-1.5 w-[calc(20%-2.4px)]"
+                  }
+                  rounded-full
+                  ${
+                    visualIndex === 2
+                      ? "bg-gradient-to-r from-orange-500 to-indigo-600 shadow-md shadow-orange-500/30"
+                      : "bg-white/15"
+                  }
+                `}
+              />
+
               {/* TAB 1: DASHBOARD */}
               <Link
                 to="/dashboard"
-                className="group relative flex flex-col items-center justify-center flex-1 h-full py-1 active:scale-[0.88] ios-spring cursor-pointer"
+                className="relative z-10 flex flex-col items-center justify-center h-full active:scale-90 transition-transform duration-150 cursor-pointer"
               >
                 <LayoutDashboard
-                  size={isShortLandscape ? 17 : 21}
-                  className={location.pathname === "/dashboard" ? "text-orange-400" : "text-slate-400"}
+                  size={isShortLandscape ? 16 : 18}
+                  strokeWidth={visualIndex === 0 ? 2.4 : 2}
+                  className={`transition-colors duration-200 ${
+                    visualIndex === 0 ? "text-orange-400" : "text-slate-400"
+                  }`}
                 />
                 {!isShortLandscape && (
-                  <span className={`text-[9.5px] font-black mt-0.5 ${location.pathname === "/dashboard" ? "text-white" : "text-slate-400"}`}>
-                    Dashboard
+                  <span
+                    className={`text-[8.5px] font-bold tracking-tight mt-0.5 leading-none transition-colors duration-200 ${
+                      visualIndex === 0 ? "text-white" : "text-slate-400"
+                    }`}
+                  >
+                    Home
                   </span>
                 )}
               </Link>
@@ -187,65 +260,91 @@ function MainLayout({ children }) {
               {/* TAB 2: PRODUCTS */}
               <Link
                 to="/products"
-                className="group relative flex flex-col items-center justify-center flex-1 h-full py-1 active:scale-[0.88] ios-spring cursor-pointer"
+                className="relative z-10 flex flex-col items-center justify-center h-full active:scale-90 transition-transform duration-150 cursor-pointer"
               >
                 <Package
-                  size={isShortLandscape ? 17 : 21}
-                  className={location.pathname === "/products" ? "text-orange-400" : "text-slate-400"}
+                  size={isShortLandscape ? 16 : 18}
+                  strokeWidth={visualIndex === 1 ? 2.4 : 2}
+                  className={`transition-colors duration-200 ${
+                    visualIndex === 1 ? "text-orange-400" : "text-slate-400"
+                  }`}
                 />
                 {!isShortLandscape && (
-                  <span className={`text-[9.5px] font-black mt-0.5 ${location.pathname === "/products" ? "text-white" : "text-slate-400"}`}>
-                    Products
+                  <span
+                    className={`text-[8.5px] font-bold tracking-tight mt-0.5 leading-none transition-colors duration-200 ${
+                      visualIndex === 1 ? "text-white" : "text-slate-400"
+                    }`}
+                  >
+                    Items
                   </span>
                 )}
               </Link>
 
-              {/* CENTER FAB: BILLING */}
+              {/* TAB 3: BILLING (CENTER) */}
               <Link
                 to="/billing"
-                className={`relative ${
-                  isShortLandscape ? "-top-3" : "-top-6"
-                } flex flex-col items-center justify-center shrink-0 active:scale-[0.88] ios-spring cursor-pointer`}
+                className="relative z-10 flex flex-col items-center justify-center h-full active:scale-90 transition-transform duration-150 cursor-pointer"
               >
-                <div className="p-1 rounded-full bg-slate-900/60 backdrop-blur-xl border border-white/30">
-                  <div
-                    className={`${
-                      isShortLandscape ? "w-10 h-10" : "w-13 h-13"
-                    } rounded-full bg-gradient-to-tr from-orange-500 via-amber-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-orange-500/30`}
-                  >
-                    <Receipt size={isShortLandscape ? 18 : 22} strokeWidth={2.4} />
-                  </div>
-                </div>
-              </Link>
-
-              {/* TAB 3: REPORTS */}
-              <Link
-                to="/reports"
-                className="group relative flex flex-col items-center justify-center flex-1 h-full py-1 active:scale-[0.88] ios-spring cursor-pointer"
-              >
-                <FileText
-                  size={isShortLandscape ? 17 : 21}
-                  className={location.pathname === "/reports" ? "text-orange-400" : "text-slate-400"}
+                <Receipt
+                  size={isShortLandscape ? 17 : 19}
+                  strokeWidth={2.4}
+                  className={`transition-colors duration-200 ${
+                    visualIndex === 2 ? "text-white" : "text-orange-400"
+                  }`}
                 />
                 {!isShortLandscape && (
-                  <span className={`text-[9.5px] font-black mt-0.5 ${location.pathname === "/reports" ? "text-white" : "text-slate-400"}`}>
+                  <span
+                    className={`text-[8.5px] font-black tracking-tight mt-0.5 leading-none transition-colors duration-200 ${
+                      visualIndex === 2 ? "text-white" : "text-slate-300"
+                    }`}
+                  >
+                    Bill
+                  </span>
+                )}
+              </Link>
+
+              {/* TAB 4: REPORTS */}
+              <Link
+                to="/reports"
+                className="relative z-10 flex flex-col items-center justify-center h-full active:scale-90 transition-transform duration-150 cursor-pointer"
+              >
+                <FileText
+                  size={isShortLandscape ? 16 : 18}
+                  strokeWidth={visualIndex === 3 ? 2.4 : 2}
+                  className={`transition-colors duration-200 ${
+                    visualIndex === 3 ? "text-orange-400" : "text-slate-400"
+                  }`}
+                />
+                {!isShortLandscape && (
+                  <span
+                    className={`text-[8.5px] font-bold tracking-tight mt-0.5 leading-none transition-colors duration-200 ${
+                      visualIndex === 3 ? "text-white" : "text-slate-400"
+                    }`}
+                  >
                     Reports
                   </span>
                 )}
               </Link>
 
-              {/* TAB 4: MENU DRAWER TRIGGER */}
+              {/* TAB 5: MENU DRAWER */}
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="group relative flex flex-col items-center justify-center flex-1 h-full py-1 active:scale-[0.88] ios-spring cursor-pointer"
+                className="relative z-10 flex flex-col items-center justify-center h-full active:scale-90 transition-transform duration-150 cursor-pointer"
               >
                 <Menu
-                  size={isShortLandscape ? 17 : 21}
-                  className={mobileMenuOpen ? "text-indigo-400" : "text-slate-400"}
+                  size={isShortLandscape ? 16 : 18}
+                  strokeWidth={visualIndex === 4 ? 2.4 : 2}
+                  className={`transition-colors duration-200 ${
+                    visualIndex === 4 ? "text-indigo-400" : "text-slate-400"
+                  }`}
                 />
                 {!isShortLandscape && (
-                  <span className={`text-[9.5px] font-black mt-0.5 ${mobileMenuOpen ? "text-white" : "text-slate-400"}`}>
+                  <span
+                    className={`text-[8.5px] font-bold tracking-tight mt-0.5 leading-none transition-colors duration-200 ${
+                      visualIndex === 4 ? "text-white" : "text-slate-400"
+                    }`}
+                  >
                     Menu
                   </span>
                 )}
@@ -256,7 +355,7 @@ function MainLayout({ children }) {
       </div>
 
       {/* =====================================================
-          PORTALED BOTTOM TRAY DRAWER (Works in both orientations)
+          PORTALED BOTTOM TRAY DRAWER
       ====================================================== */}
       {!posMode &&
         mobileMenuOpen &&

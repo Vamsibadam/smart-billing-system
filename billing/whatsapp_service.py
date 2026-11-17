@@ -1,8 +1,6 @@
-from django.conf import settings
-
 import requests
+from django.conf import settings
 from django.utils import timezone
-
 from .models import WhatsAppMessage
 
 # ============================================================
@@ -10,42 +8,16 @@ from .models import WhatsAppMessage
 # ============================================================
 
 def get_whatsapp_config():
-
-    access_token = (
-        settings.WHATSAPP_ACCESS_TOKEN
-    )
-
-    phone_number_id = (
-        settings.WHATSAPP_PHONE_NUMBER_ID
-    )
-
-    api_version = (
-        settings.WHATSAPP_API_VERSION
-    )
+    access_token = settings.WHATSAPP_ACCESS_TOKEN
+    phone_number_id = settings.WHATSAPP_PHONE_NUMBER_ID
+    api_version = getattr(settings, "WHATSAPP_API_VERSION", "v19.0")
 
     if not access_token:
-
-        raise ValueError(
-            "WHATSAPP_ACCESS_TOKEN is not configured."
-        )
-
+        raise ValueError("WHATSAPP_ACCESS_TOKEN is not configured.")
     if not phone_number_id:
+        raise ValueError("WHATSAPP_PHONE_NUMBER_ID is not configured.")
 
-        raise ValueError(
-            "WHATSAPP_PHONE_NUMBER_ID is not configured."
-        )
-
-    if not api_version:
-
-        raise ValueError(
-            "WHATSAPP_API_VERSION is not configured."
-        )
-
-    return (
-        access_token,
-        phone_number_id,
-        api_version
-    )
+    return access_token, phone_number_id, api_version
 
 # ============================================================
 # SEND TEMPLATE MESSAGE
@@ -58,45 +30,33 @@ def send_whatsapp_template(
     language_code="en",
     url_suffix=None,
 ):
+    access_token, phone_number_id, api_version = get_whatsapp_config()
 
-    (
-        access_token,
-        phone_number_id,
-        api_version
-    ) = get_whatsapp_config()
-
-    url = (
-        f"https://graph.facebook.com/"
-        f"{api_version}/"
-        f"{phone_number_id}/messages"
-    )
-
+    url = f"https://graph.facebook.com/{api_version}/{phone_number_id}/messages"
     headers = {
-        "Authorization": (
-            f"Bearer {access_token}"
-        ),
+        "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json",
     }
+
+    # Meta requires recipient phone in E.164 digits without "+" or spaces
+    clean_phone = "".join(ch for ch in str(phone_number) if ch.isdigit())
 
     components = []
 
     # --------------------------------------------------------
-    # BODY VARIABLES
+    # NAMED BODY PARAMETERS (matches {{customer_name}}, {{bill_number}})
     # --------------------------------------------------------
-
     if body_parameters:
-
         components.append(
             {
                 "type": "body",
                 "parameters": [
                     {
                         "type": "text",
-                        "parameter_name": name,
-                        "text": str(value),
+                        "parameter_name": str(key),
+                        "text": str(val),
                     }
-                    for name, value
-                    in body_parameters.items()
+                    for key, val in body_parameters.items()
                 ],
             }
         )
@@ -104,9 +64,7 @@ def send_whatsapp_template(
     # --------------------------------------------------------
     # DYNAMIC URL BUTTON
     # --------------------------------------------------------
-
     if url_suffix:
-
         components.append(
             {
                 "type": "button",
@@ -124,7 +82,7 @@ def send_whatsapp_template(
     payload = {
         "messaging_product": "whatsapp",
         "recipient_type": "individual",
-        "to": phone_number,
+        "to": clean_phone,
         "type": "template",
         "template": {
             "name": template_name,
@@ -135,137 +93,63 @@ def send_whatsapp_template(
     }
 
     if components:
-
-        payload["template"]["components"] = (
-            components
-        )
+        payload["template"]["components"] = components
 
     response = requests.post(
         url,
         headers=headers,
         json=payload,
-        timeout=20,
+        timeout=10,
     )
 
     try:
-
         response_data = response.json()
-
     except ValueError:
-
-        response_data = {
-            "error": response.text
-        }
+        response_data = {"error": response.text}
 
     if not response.ok:
-
-        raise ValueError(
-            response_data
-        )
+        raise ValueError(response_data)
 
     return response_data
-
 
 # ============================================================
 # SEND INVOICE WHATSAPP MESSAGE
 # ============================================================
 
-def send_invoice_whatsapp_message(
-    message
-):
-
+def send_invoice_whatsapp_message(message):
     if not message:
-
-        raise ValueError(
-            "WhatsApp message record is required."
-        )
-    if not message.customer.whatsapp_opt_in:
-
-        raise ValueError(
-            "Customer has not opted in to WhatsApp messages."
-        )
-    if message.message_type != "INVOICE":
-
-        raise ValueError(
-            "WhatsApp message is not an invoice message."
-        )
-
+        raise ValueError("WhatsApp message record is required.")
     if not message.customer:
-
-        raise ValueError(
-            "Invoice message has no customer."
-        )
-
+        raise ValueError("Invoice message has no customer.")
+    if not message.customer.whatsapp_opt_in:
+        raise ValueError("Customer has not opted in to WhatsApp messages.")
+    if message.message_type != "INVOICE":
+        raise ValueError("WhatsApp message is not an invoice message.")
     if not message.phone_number:
-
-        raise ValueError(
-            "Customer has no phone number."
-        )
-
+        raise ValueError("Customer has no phone number.")
     if not message.transaction:
+        raise ValueError("Invoice message has no transaction.")
 
-        raise ValueError(
-            "Invoice message has no transaction."
-        )
-
-    # --------------------------------------------------------
-    # ALREADY SENT
-    # --------------------------------------------------------
-
-    if message.status in (
-        "SENT",
-        "DELIVERED",
-        "READ",
-    ):
-
+    # Prevent duplicate dispatch
+    if message.status in ("SENT", "DELIVERED", "READ"):
         return message
 
-    # --------------------------------------------------------
-    # INVOICE URL
-    # --------------------------------------------------------
+    frontend_url = settings.PUBLIC_FRONTEND_URL
+    if not frontend_url:
+        raise ValueError("PUBLIC_FRONTEND_URL is not configured.")
 
-    invoice_url = message.invoice_url
-
-    if not invoice_url:
-        frontend_url = (
-            settings.PUBLIC_FRONTEND_URL
-        )
-
-
-        if not frontend_url:
-
-            raise ValueError(
-                "PUBLIC_FRONTEND_URL is not configured."
-            )
-
-        invoice_url = (
-            f"{frontend_url.rstrip('/')}"
-            f"/invoice/public/"
-            f"{message.transaction.invoice_token}"
-        )
-
-        message.invoice_url = invoice_url
-
-    # --------------------------------------------------------
-    # URL SUFFIX FOR META DYNAMIC BUTTON
-    # --------------------------------------------------------
-
-    url_suffix = str(
-        message.transaction.invoice_token
+    invoice_url = (
+        f"{frontend_url.rstrip('/')}/invoice/public/{message.transaction.invoice_token}"
     )
+    message.invoice_url = invoice_url
+    url_suffix = str(message.transaction.invoice_token)
 
-    # --------------------------------------------------------
-    # MARK AS SENDING
-    # --------------------------------------------------------
+    # Change template name here if it differs in Meta Dashboard
+    template_name = "nexbill_invoice"
 
     message.status = "SENDING"
-
-    message.template_name = (
-        "nexbill_invoice"
-    )
-
+    message.template_name = template_name
     message.error_message = None
-
     message.save(
         update_fields=[
             "status",
@@ -277,47 +161,24 @@ def send_invoice_whatsapp_message(
     )
 
     try:
-
         response_data = send_whatsapp_template(
             phone_number=message.phone_number,
-            template_name="nexbill_invoice",
+            template_name=template_name,
             language_code="en",
-
             body_parameters={
-                "customer_name": (
-                    message.customer.name
-                    or "Customer"
-                ),
-
-                "bill_number": (
-                    message.transaction.bill_number
-                ),
+                "customer_name": message.customer.name or "Customer",
+                "bill_number": str(message.transaction.bill_number),
             },
-
             url_suffix=url_suffix,
         )
 
-        # ----------------------------------------------------
-        # GET META MESSAGE ID
-        # ----------------------------------------------------
-
-        messages = response_data.get(
-            "messages",
-            []
-        )
-
+        messages = response_data.get("messages", [])
         if messages:
-
-            message.meta_message_id = (
-                messages[0].get("id")
-            )
+            message.meta_message_id = messages[0].get("id")
 
         message.status = "SENT"
-
         message.sent_at = timezone.now()
-
         message.error_message = None
-
         message.save(
             update_fields=[
                 "status",
@@ -327,15 +188,11 @@ def send_invoice_whatsapp_message(
                 "updated_at",
             ]
         )
-
         return message
 
     except Exception as e:
-
         message.status = "FAILED"
-
         message.error_message = str(e)
-
         message.save(
             update_fields=[
                 "status",
@@ -343,5 +200,4 @@ def send_invoice_whatsapp_message(
                 "updated_at",
             ]
         )
-
         raise

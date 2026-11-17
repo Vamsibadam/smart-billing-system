@@ -18,6 +18,8 @@ from .views import (
     WhatsAppWebhookAPIView,
     CustomerWhatsAppOptInAPIView,
     RetryWhatsAppMessageAPIView,
+    PaymentMethodListCreateAPIView,
+    PaymentMethodDetailAPIView,
 )
 
 urlpatterns = [
@@ -100,5 +102,15 @@ path(
 path(
     "whatsapp/messages/<int:pk>/retry/",
     RetryWhatsAppMessageAPIView.as_view(),
+),
+
+path(
+    "payment-methods/",
+    PaymentMethodListCreateAPIView.as_view(),
+),
+
+path(
+    "payment-methods/<int:pk>/",
+    PaymentMethodDetailAPIView.as_view(),
 ),
 ]

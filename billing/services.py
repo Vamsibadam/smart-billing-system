@@ -15,12 +15,47 @@ from .models import (
     Payment,
     Discount,
     Customer,
-    WhatsAppMessage
+    WhatsAppMessage,
+    PaymentMethod,
 )
 
 from .whatsapp_service import (
     send_invoice_whatsapp_message
 )
+import threading
+from django.db import close_old_connections
+
+# ============================================================
+# ASYNC WORKER FOR WHATSAPP
+# ============================================================
+
+def _dispatch_whatsapp_task(message_id):
+    """Runs inside a detached daemon thread. Cleans DB connections."""
+    close_old_connections()
+    try:
+        message = WhatsAppMessage.objects.filter(id=message_id).first()
+        if message:
+            send_invoice_whatsapp_message(message)
+    except Exception as e:
+        try:
+            close_old_connections()
+            msg = WhatsAppMessage.objects.filter(id=message_id).first()
+            if msg and msg.status != "SENT":
+                msg.status = "FAILED"
+                msg.error_message = str(e)
+                msg.save(update_fields=["status", "error_message", "updated_at"])
+        except Exception:
+            pass
+    finally:
+        close_old_connections()
+
+def _send_invoice_after_commit(message_id):
+    """Invoked by transaction.on_commit to start thread after DB commit."""
+    threading.Thread(
+        target=_dispatch_whatsapp_task,
+        args=(message_id,),
+        daemon=True
+    ).start()
 # ============================================================
 # PHONE NORMALIZATION
 # ============================================================
@@ -744,7 +779,33 @@ def create_bill(
         raise ValueError(
             "Payment total must equal bill amount."
         )
+        # ============================================================
+    # VALIDATE ACTIVE PAYMENT METHODS
+    # ============================================================
 
+    active_methods = {
+        method.name.casefold(): method.name
+        for method in PaymentMethod.objects.filter(
+            is_active=True
+        )
+    }
+
+    for payment in payments:
+
+        method_name = str(
+            payment.get("method", "")
+        ).strip()
+
+        registered_method = active_methods.get(
+            method_name.casefold()
+        )
+
+        if not registered_method:
+            raise ValueError(
+                f"Payment method '{method_name}' is invalid or inactive."
+            )
+
+        payment["method"] = registered_method
     # ============================================================
     # SAVE PAYMENTS
     # ============================================================

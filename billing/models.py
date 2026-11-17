@@ -221,11 +221,10 @@ class Transaction(models.Model):
 
     # Keep this for old bills and compatibility
     payment_method = models.CharField(
-        max_length=10,
-        choices=PAYMENT_CHOICES,
-        blank=True,
-        null=True
-    )
+    max_length=50,
+    blank=True,
+    null=True
+)
 
     created_at = models.DateTimeField(
         auto_now_add=True
@@ -377,9 +376,8 @@ class Payment(models.Model):
     )
 
     method = models.CharField(
-        max_length=10,
-        choices=PAYMENT_CHOICES
-    )
+    max_length=50
+)
 
     amount = models.DecimalField(
         max_digits=10,
@@ -474,3 +472,30 @@ class TransactionItemIngredient(models.Model):
             f"{self.transaction_item.product.name} - "
             f"{self.ingredient.name}"
         )
+
+# ============================================================
+# PAYMENT METHOD
+# ============================================================
+
+class PaymentMethod(models.Model):
+
+    name = models.CharField(
+        max_length=50,
+        unique=True
+    )
+
+    is_active = models.BooleanField(
+        default=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+    order = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return self.name

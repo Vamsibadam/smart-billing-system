@@ -7,6 +7,7 @@ import {
   getDiscounts,
   deductBillInventoryWithRetry,
   searchCustomers,
+  getPaymentMethods,
 } from "../services/billingService";
 import { createPortal } from "react-dom";
 import {
@@ -189,7 +190,14 @@ function Billing() {
   const [cartLoaded, setCartLoaded] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState([]);
 
+  const preferredPaymentMethod =
+    paymentMethods.find(
+      (method) => method.name.toLowerCase() === "upi"
+    )?.name ||
+    paymentMethods[0]?.name ||
+    "";
   const [payments, setPayments] =
     useState([
       {
@@ -299,6 +307,40 @@ function Billing() {
     fetchAllProducts();
 
   }, []);
+
+useEffect(() => {
+  const fetchMethods = async () => {
+    try {
+      const data = await getPaymentMethods();
+
+      const sortedMethods = Array.isArray(data)
+        ? [...data].sort(
+            (a, b) => (a.order ?? 0) - (b.order ?? 0)
+          )
+        : [];
+
+      setPaymentMethods(sortedMethods);
+
+      const defaultMethod =
+        sortedMethods.find(
+          (method) => method.name.toLowerCase() === "upi"
+        )?.name ||
+        sortedMethods[0]?.name ||
+        "upi";
+
+      setPayments((prev) =>
+        prev.map((payment) => ({
+          ...payment,
+          method: defaultMethod,
+        }))
+      );
+    } catch (error) {
+      console.error("Failed to load payment methods:", error);
+    }
+  };
+
+  fetchMethods();
+}, []);
 
   const touchProducts = allProducts.filter((product) => {
 
@@ -529,7 +571,7 @@ function Billing() {
 
     setPayments([
       {
-        method: "upi",
+        method: preferredPaymentMethod,
         amount: subtotalAmount.toFixed(2),
       }
     ]);
@@ -649,7 +691,7 @@ function Billing() {
     )
   );
 
-  const addPayment = (method = "upi") => {
+  const addPayment = (method = preferredPaymentMethod) => {
 
     if (payments.some(payment => payment.method === method)) {
       return;
@@ -870,7 +912,7 @@ function Billing() {
 
       setPayments([
         {
-          method: "upi",
+          method: preferredPaymentMethod,
           amount: "",
         },
       ]);
@@ -1312,7 +1354,7 @@ function Billing() {
     showCustomerModal
   ]);
 
-const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0);
+  const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0);
 
   return (
     <MainLayout>
@@ -1368,22 +1410,20 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                 <button
                   type="button"
                   onClick={() => setMobileTab("products")}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
-                    mobileTab === "products"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-600"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${mobileTab === "products"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600"
+                    }`}
                 >
                   Items
                 </button>
                 <button
                   type="button"
                   onClick={() => setMobileTab("cart")}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                    mobileTab === "cart"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-600"
-                  }`}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${mobileTab === "cart"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600"
+                    }`}
                 >
                   <span>Cart</span>
                   {totalCartCount > 0 && (
@@ -1513,10 +1553,9 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                 transition-all
                 active:scale-95
                 cursor-pointer
-                ${
-                  billingView === "cashbook"
-                    ? "bg-gradient-to-r from-orange-500 to-indigo-600 text-white shadow-xs"
-                    : "bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50"
+                ${billingView === "cashbook"
+                  ? "bg-gradient-to-r from-orange-500 to-indigo-600 text-white shadow-xs"
+                  : "bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50"
                 }
               `}
             >
@@ -1621,7 +1660,7 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                       onClick={() => setSearch("")}
                       className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-white"
                     >
-                      
+
                     </button>
                   )}
                 </div>
@@ -1641,11 +1680,10 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                         }
                         addToCart(product);
                       }}
-                      className={`flex justify-between items-center p-3 rounded-xl cursor-pointer transition-all duration-150 border active:scale-[0.98] ${
-                        index === selectedProductIndex
-                          ? "bg-slate-600 border-indigo-400 shadow-md"
-                          : "bg-slate-800/40 border-slate-800/60 hover:bg-slate-800 hover:border-slate-700"
-                      }`}
+                      className={`flex justify-between items-center p-3 rounded-xl cursor-pointer transition-all duration-150 border active:scale-[0.98] ${index === selectedProductIndex
+                        ? "bg-slate-600 border-indigo-400 shadow-md"
+                        : "bg-slate-800/40 border-slate-800/60 hover:bg-slate-800 hover:border-slate-700"
+                        }`}
                     >
                       <span className="text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-white truncate pr-2">
                         {product.name}
@@ -1816,9 +1854,9 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                     if (
                       selectedCustomer &&
                       value !==
-                        selectedCustomer.phone_number
-                          ?.replace(/\D/g, "")
-                          .replace(/^91/, "")
+                      selectedCustomer.phone_number
+                        ?.replace(/\D/g, "")
+                        .replace(/^91/, "")
                     ) {
                       setSelectedCustomer(null);
                       setCustomerName("");
@@ -2019,50 +2057,56 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
-                  {[
-                    { id: "upi", label: "⚡ UPI" },
-                    { id: "cash", label: "💵 Cash" },
-                    { id: "card", label: "💳 Card" },
-                    { id: "swiggy", label: "🧡 Swiggy" },
-                    { id: "zomato", label: "❤️ Zomato" },
-                  ].map((item) => {
-                    const isActive = payments.some((p) => p.method === item.id);
+
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-4">
+                  {paymentMethods.map((item) => {
+                    const isActive = payments.some(
+                      (p, index) =>
+                        index === selectedPaymentIndex &&
+                        p.method === item.name
+                    );
+
+                    const icons = {
+                      upi: "⚡",
+                      cash: "💵",
+                      card: "💳",
+                      swiggy: "🧡",
+                      zomato: "❤️",
+                    };
+
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => {
                           const updated = [...payments];
+
                           updated[selectedPaymentIndex] = {
                             ...updated[selectedPaymentIndex],
-                            method: item.id,
+                            method: item.name,
                           };
+
                           setPayments(updated);
                         }}
                         className={`
-                          h-14
-                          sm:h-20
-                          flex
-                          flex-col
-                          items-center
-                          justify-center
-                          border-2
-                          rounded-xl
-                          sm:rounded-2xl
-                          font-black
-                          text-xs
-                          sm:text-sm
-                          transition-all
-                          active:scale-95
-                          ${
-                            isActive
-                              ? "border-indigo-600 bg-indigo-50/40 text-indigo-700 shadow-xs"
-                              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+          h-20 sm:h-24
+          min-w-0
+          flex flex-col items-center justify-center gap-2
+          border-2 rounded-2xl
+          font-bold text-sm sm:text-base
+          transition-all active:scale-95
+          ${isActive
+                            ? "border-indigo-600 bg-indigo-50/40 text-indigo-700 shadow-sm"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
                           }
-                        `}
+        `}
                       >
-                        <span>{item.label}</span>
+                        <span className="text-2xl">
+                          {icons[item.name.toLowerCase()] || "💳"}
+                        </span>
+                        <span className="truncate max-w-full px-1">
+                          {item.name}
+                        </span>
                       </button>
                     );
                   })}
@@ -2070,14 +2114,16 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                   <button
                     type="button"
                     onClick={() =>
-                      setPayments((prev) => [
-                        ...prev,
-                        { method: "cash", amount: "" },
-                      ])
+                      addPayment(
+                        paymentMethods.find(
+                          (m) => m.name.toLowerCase() === "cash"
+                        )?.name || preferredPaymentMethod
+                      )
                     }
-                    className="h-14 sm:h-20 flex flex-col items-center justify-center border-2 border-dashed border-indigo-200 rounded-xl sm:rounded-2xl font-bold text-xs text-indigo-600 bg-indigo-50/20 active:scale-95"
+                    className="h-20 sm:h-24 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-indigo-200 rounded-2xl font-bold text-sm text-indigo-600 bg-indigo-50/20 active:scale-95"
                   >
-                    <span>+ Split</span>
+                    <span className="text-2xl">＋</span>
+                    <span>Split</span>
                   </button>
                 </div>
 
@@ -2086,11 +2132,10 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                     <div
                       key={index}
                       onClick={() => setSelectedPaymentIndex(index)}
-                      className={`flex items-center justify-between rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 border transition-all ${
-                        selectedPaymentIndex === index
-                          ? "border-indigo-500 bg-indigo-50/60"
-                          : "border-slate-200 bg-slate-50"
-                      }`}
+                      className={`flex items-center justify-between rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 border transition-all ${selectedPaymentIndex === index
+                        ? "border-indigo-500 bg-indigo-50/60"
+                        : "border-slate-200 bg-slate-50"
+                        }`}
                     >
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-indigo-500" />
@@ -2135,21 +2180,19 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
 
               <div className="mt-4 pt-3 border-t border-slate-100">
                 <div
-                  className={`p-3 rounded-xl border flex justify-between items-center mb-3 sm:mb-4 ${
-                    Math.abs(remainingAmount) <= 0.01
-                      ? "bg-emerald-50/60 border-emerald-200/80 text-emerald-900"
-                      : "bg-red-50/60 border-red-200/80 text-red-900"
-                  }`}
+                  className={`p-3 rounded-xl border flex justify-between items-center mb-3 sm:mb-4 ${Math.abs(remainingAmount) <= 0.01
+                    ? "bg-emerald-50/60 border-emerald-200/80 text-emerald-900"
+                    : "bg-red-50/60 border-red-200/80 text-red-900"
+                    }`}
                 >
                   <span className="text-[11px] font-bold">
                     Paid: ₹{paidAmount}
                   </span>
                   <span
-                    className={`text-sm sm:text-base font-black ${
-                      Math.abs(remainingAmount) <= 0.01
-                        ? "text-emerald-600"
-                        : "text-red-500"
-                    }`}
+                    className={`text-sm sm:text-base font-black ${Math.abs(remainingAmount) <= 0.01
+                      ? "text-emerald-600"
+                      : "text-red-500"
+                      }`}
                   >
                     {Math.abs(remainingAmount) <= 0.01
                       ? "✓ Balanced"
@@ -2170,11 +2213,10 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
                     ref={confirmButtonRef}
                     onClick={confirmPayment}
                     disabled={Math.abs(remainingAmount) > 0.01}
-                    className={`flex-[1.5] py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm font-black tracking-wide shadow-md transition-all ${
-                      Math.abs(remainingAmount) <= 0.01
-                        ? "bg-gradient-to-r from-orange-500 to-indigo-600 text-white hover:opacity-95 active:scale-95"
-                        : "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
-                    }`}
+                    className={`flex-[1.5] py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm font-black tracking-wide shadow-md transition-all ${Math.abs(remainingAmount) <= 0.01
+                      ? "bg-gradient-to-r from-orange-500 to-indigo-600 text-white hover:opacity-95 active:scale-95"
+                      : "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
+                      }`}
                   >
                     Confirm Bill
                   </button>
@@ -2377,10 +2419,10 @@ const totalCartCount = cart.reduce((acc, item) => acc + (item.quantity || 1), 0)
               const updatedCart = cart.map((cartItem) =>
                 cartItem.id === comboCartItem.id
                   ? {
-                      ...cartItem,
-                      recipe: recipeGroups,
-                      combo_overrides: selectedProducts,
-                    }
+                    ...cartItem,
+                    recipe: recipeGroups,
+                    combo_overrides: selectedProducts,
+                  }
                   : cartItem
               );
               setCart(updatedCart);

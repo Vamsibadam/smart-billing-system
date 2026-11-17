@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from .models import Discount
-
+from .models import Discount, PaymentMethod
 
 class BillingItemSerializer(serializers.Serializer):
 
@@ -95,3 +95,44 @@ class DiscountSerializer(serializers.ModelSerializer):
         model = Discount
 
         fields = "__all__"
+
+# ============================================================
+# PAYMENT METHODS
+# ============================================================
+
+class PaymentMethodSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = PaymentMethod
+        fields = [
+            "id",
+            "name",
+            "is_active",
+            "order",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_name(self, value):
+        value = value.strip()
+
+        if not value:
+            raise serializers.ValidationError(
+                "Payment method name cannot be empty."
+            )
+
+        existing = PaymentMethod.objects.filter(
+            name__iexact=value
+        )
+
+        if self.instance:
+            existing = existing.exclude(
+                id=self.instance.id
+            )
+
+        if existing.exists():
+            raise serializers.ValidationError(
+                "This payment method already exists."
+            )
+
+        return value
