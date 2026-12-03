@@ -44,6 +44,10 @@ function Billing() {
   const [allProducts, setAllProducts] = useState([]);
 
   const [cart, setCart] = useState([]);
+  // Synchronous locks prevent rapid repeated clicks before React state updates.
+  const addingProductIdsRef = useRef(new Set());
+  const isSubmittingBillRef = useRef(false);
+  const [isSubmittingBill, setIsSubmittingBill] = useState(false);
 
   const [showShortcuts, setShowShortcuts] = useState(false);
 
@@ -223,11 +227,21 @@ function Billing() {
 
       try {
 
-        setCart(
-          JSON.parse(
-            savedCart
-          )
-        );
+        const parsedCart = JSON.parse(savedCart);
+        const normalizedCart = parsedCart.reduce((items, item) => {
+          const existingItem = items.find((entry) => entry.id === item.id);
+
+          if (existingItem) {
+            existingItem.quantity =
+              Number(existingItem.quantity || 1) + Number(item.quantity || 1);
+          } else {
+            items.push({ ...item, quantity: Number(item.quantity || 1) });
+          }
+
+          return items;
+        }, []);
+
+        setCart(normalizedCart);
 
       } catch {
 
@@ -361,29 +375,32 @@ useEffect(() => {
   });
 
   const addToCart = async (product) => {
+    if (!product?.id) return;
 
-    const existing = cart.find(
-      (item) => item.id === product.id
-    );
+    // Ignore another click for this product while its customization is loading.
+    if (addingProductIdsRef.current.has(product.id)) return;
+
+    const existing = cart.find((item) => item.id === product.id);
 
     if (existing) {
-
       setCart((prev) =>
         prev.map((item) =>
           item.id === product.id
-            ? {
-              ...item,
-              quantity: item.quantity + 1,
-            }
+            ? { ...item, quantity: Number(item.quantity || 1) + 1 }
             : item
         )
       );
 
+      setSearch("");
+      setProducts([]);
+      setSelectedProductIndex(0);
+      searchInputRef.current?.focus();
       return;
     }
 
-    try {
+    addingProductIdsRef.current.add(product.id);
 
+    try {
       const recipe = await getCustomization(product.id);
 
       const cartItem = {
@@ -394,24 +411,37 @@ useEffect(() => {
         combo_overrides: [],
       };
 
-      setCart((prev) => [
-        ...prev,
-        cartItem,
-      ]);
+      // Re-check inside the functional update to protect against stale state.
+      setCart((prev) => {
+        const alreadyAdded = prev.some((item) => item.id === product.id);
 
+        if (alreadyAdded) {
+          return prev.map((item) =>
+            item.id === product.id
+              ? { ...item, quantity: Number(item.quantity || 1) + 1 }
+              : item
+          );
+        }
+
+        return [...prev, cartItem];
+      });
+
+      setSearch("");
+      setProducts([]);
+      setSelectedProductIndex(0);
+      searchInputRef.current?.focus();
     } catch (err) {
-
-      console.error(err);
-
+      console.error("Failed to add product to cart:", err);
+      setNotification({
+        show: true,
+        type: "error",
+        message: "Unable to add this product. Please try again.",
+      });
+    } finally {
+      addingProductIdsRef.current.delete(product.id);
     }
-
-    setSearch("");
-    setProducts([]);
-    setSelectedProductIndex(0);
-
-    searchInputRef.current?.focus();
-
   };
+
   const updateQuantity =
     (
       id,
@@ -448,16 +478,10 @@ useEffect(() => {
 
 
 
-  const removeItem =
-    (id) => {
-      setCart(
-        cart.filter(
-          (item) =>
-            item.id !== id
-        )
-      );
-      setSelectedCartIndex(0);
-    };
+  const removeItem = (id) => {
+    setCart((prev) => prev.filter((item) => item.id !== id));
+    setSelectedCartIndex(0);
+  };
   const increaseQuantity = () => {
 
     setCart((prev) =>
@@ -551,12 +575,18 @@ useEffect(() => {
   // ==========================================
   const generateBill = () => {
 
+    if (isSubmittingBillRef.current) return;
+
     if (cart.length === 0) {
 
       alert("Cart is empty");
 
       return;
     }
+
+    // A new checkout starts with a fresh submission lock.
+    isSubmittingBillRef.current = false;
+    setIsSubmittingBill(false);
 
     // Every new bill starts with NO offer selected.
     setSelectedProductDiscountId(null);
@@ -818,6 +848,10 @@ useEffect(() => {
   };
 
   const confirmPayment = async () => {
+    // This ref changes immediately, unlike React state, so a second click
+    // cannot start another createBill request while the first is in flight.
+    if (isSubmittingBillRef.current) return;
+
     if (Math.abs(remainingAmount) > 0.01) {
       setNotification({
         show: true,
@@ -826,6 +860,9 @@ useEffect(() => {
       });
       return;
     }
+
+    isSubmittingBillRef.current = true;
+    setIsSubmittingBill(true);
 
     try {
       const items = cart.map((item) => ({
@@ -924,6 +961,10 @@ useEffect(() => {
         "BACKEND RESPONSE:",
         error.response?.data
       );
+
+      // Allow retry only after the failed request has returned.
+      isSubmittingBillRef.current = false;
+      setIsSubmittingBill(false);
 
       setNotification({
         show: true,
@@ -2204,7 +2245,8 @@ useEffect(() => {
                   <button
                     type="button"
                     onClick={() => setShowPaymentModal(false)}
-                    className="flex-1 py-3 sm:py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs sm:text-sm font-black active:scale-95"
+                    disabled={isSubmittingBill}
+                    className="flex-1 py-3 sm:py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs sm:text-sm font-black active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </button>
@@ -2212,13 +2254,13 @@ useEffect(() => {
                     type="button"
                     ref={confirmButtonRef}
                     onClick={confirmPayment}
-                    disabled={Math.abs(remainingAmount) > 0.01}
+                    disabled={isSubmittingBill || Math.abs(remainingAmount) > 0.01}
                     className={`flex-[1.5] py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm font-black tracking-wide shadow-md transition-all ${Math.abs(remainingAmount) <= 0.01
                       ? "bg-gradient-to-r from-orange-500 to-indigo-600 text-white hover:opacity-95 active:scale-95"
                       : "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
                       }`}
                   >
-                    Confirm Bill
+                    {isSubmittingBill ? "Creating Bill... Please wait" : "Confirm Bill"}
                   </button>
                 </div>
               </div>
@@ -2312,6 +2354,9 @@ useEffect(() => {
                   type="button"
                   ref={closeButtonRef}
                   onClick={() => {
+                    // The completed bill is closed; allow the next checkout.
+                    isSubmittingBillRef.current = false;
+                    setIsSubmittingBill(false);
                     setShowBillModal(false);
                     setGeneratedBill(null);
                     setSearch("");

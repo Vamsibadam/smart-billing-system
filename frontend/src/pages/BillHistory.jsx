@@ -1,5 +1,8 @@
 import { useEffect, useState, useRef } from "react";
-import { Search, X, FileText, Trash2, Calendar, Sparkles } from "lucide-react";
+import {
+  Search, X, FileText, Trash2, Calendar, Sparkles,
+  Pencil, Check, CreditCard,
+} from "lucide-react";
 import MainLayout from "../layouts/MainLayout";
 
 import {
@@ -7,6 +10,7 @@ import {
   getBillDetail,
   deleteBill,
   getPaymentMethods,
+  updateBillPaymentModes,
 } from "../services/billingService";
 
 import { useNavigate } from "react-router-dom";
@@ -41,6 +45,10 @@ function BillHistory() {
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [showEditPaymentModal, setShowEditPaymentModal] = useState(false);
+  const [paymentEdits, setPaymentEdits] = useState([]);
+  const [paymentEditLoading, setPaymentEditLoading] = useState(false);
+  const [notice, setNotice] = useState(null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [billToDelete, setBillToDelete] = useState(null);
@@ -87,7 +95,12 @@ function BillHistory() {
     const fetchPaymentMethods = async () => {
       try {
         const data = await getPaymentMethods();
-        setPaymentMethods(data || []);
+        const sorted = Array.isArray(data)
+          ? [...data].sort(
+              (a, b) => (a.order ?? 0) - (b.order ?? 0)
+            )
+          : [];
+        setPaymentMethods(sorted);
       } catch (error) {
         console.error("Failed to fetch payment methods:", error);
       }
@@ -95,6 +108,12 @@ function BillHistory() {
 
     fetchPaymentMethods();
   }, []);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const fetchBills = async (date = "") => {
     try {
@@ -128,16 +147,105 @@ function BillHistory() {
   };
 
   const handleDelete = async () => {
+    if (!billToDelete || deleteLoading) return;
+
     try {
       setDeleteLoading(true);
+      const deletedBillNumber = billToDelete.bill_number;
       await deleteBill(billToDelete.id);
+
+      if (selectedBill?.id === billToDelete.id) {
+        setSelectedBill(null);
+      }
+
       await fetchBills(selectedDate);
       setShowDeleteModal(false);
       setBillToDelete(null);
+      setNotice({
+        type: "success",
+        message: `Bill ${deletedBillNumber} deleted successfully. Inventory has been restored.`,
+      });
     } catch (error) {
-      console.error(error);
+      console.error("Failed to delete bill:", error);
+      setNotice({
+        type: "error",
+        message:
+          error.response?.data?.error ||
+          "Unable to delete bill. Please try again.",
+      });
     } finally {
       setDeleteLoading(false);
+    }
+  };
+
+  const openPaymentEditor = (bill) => {
+    const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+
+    if (!payments.length) {
+      setNotice({
+        type: "error",
+        message: "Payment details are unavailable for this bill.",
+      });
+      return;
+    }
+
+    setPaymentEdits(payments.map((payment) => payment.method || ""));
+    setShowEditPaymentModal(true);
+  };
+
+  const handleSavePaymentModes = async () => {
+    if (!selectedBill || paymentEditLoading) return;
+
+    try {
+      setPaymentEditLoading(true);
+      const response = await updateBillPaymentModes(
+        selectedBill.id,
+        paymentEdits
+      );
+
+      const updatedPayments = response?.payments || selectedBill.payments;
+      const updatedBill = {
+        ...selectedBill,
+        payments: updatedPayments,
+        payment_method:
+          updatedPayments.length === 1
+            ? updatedPayments[0].method
+            : "split",
+        payment_display:
+          updatedPayments.length === 1
+            ? updatedPayments[0].method
+            : `Split (${updatedPayments.map((payment) => payment.method).join(" + ")})`,
+      };
+
+      setSelectedBill(updatedBill);
+      setBills((previous) =>
+        previous.map((bill) =>
+          bill.id === updatedBill.id
+            ? {
+                ...bill,
+                payment_method: updatedBill.payment_method,
+                payment_display: updatedBill.payment_display,
+                payments: updatedPayments,
+              }
+            : bill
+        )
+      );
+
+      setShowEditPaymentModal(false);
+      setNotice({
+        type: "success",
+        message: `Payment mode updated for ${selectedBill.bill_number}.`,
+      });
+    } catch (error) {
+      console.error("Failed to update payment modes:", error);
+      setNotice({
+        type: "error",
+        message:
+          error.response?.data?.error ||
+          "Unable to update payment mode. Please try again.",
+      });
+    } finally {
+      setPaymentEditLoading(false);
     }
   };
 
@@ -218,6 +326,18 @@ function BillHistory() {
   return (
     <MainLayout>
       <div ref={containerRef} className="w-full pb-36 lg:pb-8">
+        {notice && (
+          <div
+            role="status"
+            className={`fixed top-4 right-4 z-[1200] max-w-[calc(100vw-2rem)] sm:max-w-md rounded-2xl px-4 py-3 shadow-xl border text-sm font-semibold ${
+              notice.type === "success"
+                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                : "bg-rose-50 text-rose-800 border-rose-200"
+            }`}
+          >
+            {notice.message}
+          </div>
+        )}
 
         {/* PAGE HEADER */}
         <div className="relative z-10 px-4 pt-2 sm:px-6 sm:pt-4 mb-3 sm:mb-5">
@@ -579,6 +699,15 @@ function BillHistory() {
                             View Full Invoice
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={() => openPaymentEditor(selectedBill)}
+                            className="flex items-center justify-center gap-1.5 bg-amber-50 text-amber-700 border border-amber-100 py-3 rounded-xl text-xs font-bold"
+                          >
+                            <Pencil size={14} />
+                            Edit Payment
+                          </button>
+
                           <a
                             href={`${import.meta.env.VITE_API_URL}/billing/history/${bill.id}/pdf/`}
                             target="_blank"
@@ -832,6 +961,14 @@ function BillHistory() {
 
                   {/* PREVIEW ACTIONS */}
                   <div className="px-5 pb-5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openPaymentEditor(selectedBill)}
+                      className="w-full flex items-center justify-center gap-2 bg-amber-50 text-amber-700 border border-amber-100 px-3 py-3 rounded-xl text-xs font-bold hover:bg-amber-100 transition"
+                    >
+                      <Pencil size={14} />
+                      Edit Payment Mode
+                    </button>
                     <a
                       href={`${import.meta.env.VITE_API_URL}/billing/history/${selectedBill.id}/pdf/`}
                       target="_blank"
@@ -885,6 +1022,119 @@ function BillHistory() {
           </div>
         </div>
       </div>
+
+      {/* EDIT PAYMENT MODE MODAL */}
+      {showEditPaymentModal &&
+        selectedBill &&
+        createPortal(
+          <div className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
+            <div className="w-full max-w-md bg-white rounded-t-[28px] sm:rounded-3xl border border-slate-200 shadow-2xl p-5 sm:p-7">
+              <div className="flex items-start justify-between gap-3 mb-2">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-indigo-500">
+                    Restricted bill edit
+                  </p>
+                  <h2 className="text-lg font-black text-slate-800 mt-1">
+                    Edit Payment Mode
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {selectedBill.bill_number}
+                  </p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <CreditCard size={19} />
+                </div>
+              </div>
+
+              <div className="mt-5 rounded-xl bg-amber-50 border border-amber-100 p-3 text-xs text-amber-800 font-semibold">
+                Only payment methods can be changed. Payment amounts, products,
+                quantities and bill total will remain unchanged.
+              </div>
+
+              <div className="mt-4 space-y-3 max-h-[45vh] overflow-y-auto">
+                {(selectedBill.payments || []).map((payment, index) => (
+                  <div
+                    key={payment.id || index}
+                    className="rounded-xl border border-slate-200 p-3"
+                  >
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <label className="text-xs font-bold text-slate-600">
+                        {`Payment ${index + 1}`}
+                      </label>
+                      <span className="text-sm font-black text-slate-800">
+                        ₹{payment.amount}
+                      </span>
+                    </div>
+                    <select
+                      value={paymentEdits[index] || ""}
+                      onChange={(event) =>
+                        setPaymentEdits((previous) =>
+                          previous.map((method, methodIndex) =>
+                            methodIndex === index
+                              ? event.target.value
+                              : method
+                          )
+                        )
+                      }
+                      disabled={paymentEditLoading}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400"
+                    >
+                      <option value="" disabled>
+                        Select payment method
+                      </option>
+                      {paymentMethods.map((method) => (
+                        <option key={method.id || method.name} value={method.name}>
+                          {method.name}
+                        </option>
+                      ))}
+                      {!paymentMethods.some(
+                        (method) => method.name === paymentEdits[index]
+                      ) && paymentEdits[index] && (
+                        <option value={paymentEdits[index]}>
+                          {paymentEdits[index]}
+                        </option>
+                      )}
+                    </select>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowEditPaymentModal(false)}
+                  disabled={paymentEditLoading}
+                  className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePaymentModes}
+                  disabled={
+                    paymentEditLoading ||
+                    paymentEdits.length !== (selectedBill.payments || []).length ||
+                    paymentEdits.some((method) => !method)
+                  }
+                  className="flex-1 py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {paymentEditLoading ? (
+                    <>
+                      <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Check size={16} />
+                      Save Changes
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* DELETE BILL CONFIRMATION MODAL */}
       {showDeleteModal &&

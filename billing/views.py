@@ -204,6 +204,125 @@ class TransactionDetailAPIView(
     )
 
 
+class UpdateBillPaymentModesAPIView(APIView):
+    """
+    Update payment methods only. Payment amounts, bill items, discounts,
+    totals and inventory records are intentionally never accepted here.
+    """
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        try:
+            bill = (
+                Transaction.objects
+                .select_for_update()
+                .get(pk=pk)
+            )
+        except Transaction.DoesNotExist:
+            return Response(
+                {"error": "Bill not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        methods = request.data.get("methods")
+
+        if not isinstance(methods, list) or not methods:
+            return Response(
+                {"error": "A non-empty methods list is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payments = list(
+            Payment.objects
+            .select_for_update()
+            .filter(transaction=bill)
+            .order_by("id")
+        )
+
+        if len(methods) != len(payments):
+            return Response(
+                {
+                    "error": (
+                        "The number of payment methods must match "
+                        "the existing payment entries."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        active_methods = {
+            method.name.strip().casefold(): method.name.strip()
+            for method in PaymentMethod.objects.filter(is_active=True)
+        }
+
+        # Keep compatibility with the built-in methods if the shop has
+        # not configured any active PaymentMethod records yet.
+        if not active_methods:
+            active_methods = {
+                value.casefold(): value
+                for value, _label in Payment.PAYMENT_CHOICES
+            }
+
+        normalized_methods = []
+        for method in methods:
+            if not isinstance(method, str) or not method.strip():
+                return Response(
+                    {"error": "Every payment method must be a valid name."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            requested_key = method.strip().casefold()
+            normalized = active_methods.get(requested_key)
+
+            # An unchanged legacy/inactive method is allowed so editing
+            # another split-payment entry does not force unrelated changes.
+            if not normalized:
+                existing_method = payments[len(normalized_methods)].method
+                if existing_method.strip().casefold() == requested_key:
+                    normalized = existing_method
+            if not normalized:
+                return Response(
+                    {
+                        "error": (
+                            f"Payment method '{method}' is not active "
+                            "or does not exist."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            normalized_methods.append(normalized)
+
+        for payment, method in zip(payments, normalized_methods):
+            if payment.method != method:
+                payment.method = method
+                payment.save(update_fields=["method"])
+
+        bill.payment_method = (
+            normalized_methods[0]
+            if len(normalized_methods) == 1
+            else "split"
+        )
+        bill.save(update_fields=["payment_method"])
+
+        return Response(
+            {
+                "message": "Payment methods updated successfully.",
+                "id": bill.id,
+                "bill_number": bill.bill_number,
+                "payment_method": bill.payment_method,
+                "payments": [
+                    {
+                        "id": payment.id,
+                        "method": payment.method,
+                        "amount": str(payment.amount),
+                    }
+                    for payment in payments
+                ],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class DeleteBillAPIView(generics.DestroyAPIView):
 
     queryset = Transaction.objects.all()
@@ -221,7 +340,24 @@ class DeleteBillAPIView(generics.DestroyAPIView):
             .get(pk=kwargs["pk"])
         )
 
+        deleted_bill_number = instance.bill_number
+        deleted_bill_total = instance.total_amount
+        deleted_bill_id = instance.id
+
         self.perform_destroy(instance)
+
+        transaction.on_commit(
+            lambda bill_number=deleted_bill_number,
+                   total=deleted_bill_total,
+                   bill_id=deleted_bill_id:
+                send_push_notification_in_background(
+                    title="Bill Deleted",
+                    body=(
+                        f"Bill #{bill_number} • "
+                        f"₹{total} has been deleted"
+                    ),
+                )
+        )
 
         return Response(
             {
@@ -1134,7 +1270,7 @@ class PaymentMethodListCreateAPIView(
 
     def get_queryset(self):
 
-        queryset = PaymentMethod.objects.all().order_by("id")
+        queryset = PaymentMethod.objects.all().order_by("order", "id")
 
         include_inactive = self.request.query_params.get(
             "include_inactive"
