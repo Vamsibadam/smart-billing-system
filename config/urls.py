@@ -77,3 +77,18 @@ urlpatterns += static(
     settings.MEDIA_URL,
     document_root=settings.MEDIA_ROOT
 )
+
+from django.http import JsonResponse
+from django.urls import path, include
+
+def health_check(request):
+    return JsonResponse({
+        "status": "ok",
+        "message": "SmartBillingSystem backend is running"
+    }, status=200)
+
+urlpatterns = [
+    path("api/health/", health_check, name="health_check"),
+
+    # Keep your existing routes
+]
