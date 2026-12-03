@@ -3,13 +3,19 @@ from datetime import datetime
 from django.http import HttpResponse
 import requests
 
+from django.utils.dateparse import parse_date
+from django.shortcuts import get_object_or_404
+from django.db.models import Sum
+from products.models import ProductCategory
+from .models import CategoryReportShortcut
+
 from openpyxl import Workbook   
 from io import BytesIO
 from datetime import timedelta
 
 from django.utils import timezone
 
-from django.db.models import Sum
+
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -951,3 +957,227 @@ class ExportPDFAPIView(APIView):
         response.write(pdf)
 
         return response
+
+
+class CategorySalesReportAPIView(APIView):
+
+    def get(self, request):
+        start_date = request.GET.get("start_date")
+        end_date = request.GET.get("end_date")
+        category_ids = request.GET.getlist("category_ids")
+        try:
+            ids = list({
+                int(value)
+                for value in category_ids
+                if value.strip()
+            })
+        except (ValueError, AttributeError):
+            return Response(
+                {"error": "Invalid category IDs"},
+                status=400
+            )
+        start = parse_date(start_date or "")
+        end = parse_date(end_date or "")
+
+        if not start or not end:
+            return Response(
+                {"error": "Valid start_date and end_date are required"},
+                status=400
+            )
+
+        if start > end:
+            return Response(
+                {"error": "Start date cannot be after end date"},
+                status=400
+            )
+
+        
+
+        if not ids:
+            return Response(
+                {"error": "Select at least one category"},
+                status=400
+            )
+
+        categories = ProductCategory.objects.filter(id__in=ids)
+
+        if categories.count() != len(ids):
+            return Response(
+                {"error": "One or more categories were not found"},
+                status=404
+            )
+
+        sales = (
+            TransactionItem.objects
+            .filter(
+                product__category_id__in=ids,
+                transaction__created_at__date__range=(start, end),
+                transaction__status="COMPLETED"
+            )
+            .values(
+                "product__category_id",
+                "product__category__name"
+            )
+            .annotate(
+                total_quantity=Sum("quantity"),
+                total_sales=Sum("subtotal")
+            )
+        )
+
+        sales_map = {
+            item["product__category_id"]: item
+            for item in sales
+        }
+
+        results = []
+        grand_quantity = 0
+        grand_sales = 0
+
+        for category in categories:
+            item = sales_map.get(category.id, {})
+
+            quantity = item.get("total_quantity") or 0
+            revenue = item.get("total_sales") or 0
+
+            grand_quantity += quantity
+            grand_sales += revenue
+
+            results.append({
+                "category_id": category.id,
+                "category_name": category.name,
+                "total_quantity": quantity,
+                "total_sales": round(float(revenue), 2)
+            })
+
+        return Response({
+            "start_date": start_date,
+            "end_date": end_date,
+            "categories": results,
+            "total_quantity": grand_quantity,
+            "total_sales": round(float(grand_sales), 2)
+        })
+
+
+class CategoryReportShortcutListAPIView(APIView):
+
+    def get(self, request):
+        shortcuts = CategoryReportShortcut.objects.prefetch_related(
+            "categories"
+        ).all().order_by("name")
+
+        data = [{
+            "id": shortcut.id,
+            "name": shortcut.name,
+            "categories": [
+                {
+                    "id": category.id,
+                    "name": category.name
+                }
+                for category in shortcut.categories.all()
+            ]
+        } for shortcut in shortcuts]
+
+        return Response(data)
+
+    def post(self, request):
+        name = request.data.get("name", "").strip()
+        category_ids = request.data.get("category_ids", [])
+
+        if not name:
+            return Response(
+                {"error": "Shortcut name is required"},
+                status=400
+            )
+
+        if not isinstance(category_ids, list) or not category_ids:
+            return Response(
+                {"error": "Select at least one category"},
+                status=400
+            )
+
+        if CategoryReportShortcut.objects.filter(name__iexact=name).exists():
+            return Response(
+                {"error": "A shortcut with this name already exists"},
+                status=400
+            )
+
+        categories = ProductCategory.objects.filter(
+            id__in=category_ids
+        )
+
+        if categories.count() != len(set(category_ids)):
+            return Response(
+                {"error": "Invalid category selection"},
+                status=400
+            )
+
+        shortcut = CategoryReportShortcut.objects.create(name=name)
+        shortcut.categories.set(categories)
+
+        return Response({
+            "id": shortcut.id,
+            "name": shortcut.name,
+            "categories": [
+                {"id": c.id, "name": c.name}
+                for c in categories
+            ]
+        }, status=201)
+
+
+class CategoryReportShortcutDetailAPIView(APIView):
+
+    def put(self, request, pk):
+        shortcut = get_object_or_404(
+            CategoryReportShortcut,
+            pk=pk
+        )
+
+        name = request.data.get("name", shortcut.name).strip()
+        category_ids = request.data.get("category_ids")
+
+        if not name:
+            return Response(
+                {"error": "Shortcut name is required"},
+                status=400
+            )
+
+        if CategoryReportShortcut.objects.filter(
+            name__iexact=name
+        ).exclude(pk=pk).exists():
+            return Response(
+                {"error": "A shortcut with this name already exists"},
+                status=400
+            )
+
+        if category_ids is not None:
+            if not isinstance(category_ids, list) or not category_ids:
+                return Response(
+                    {"error": "Select at least one category"},
+                    status=400
+                )
+
+            categories = ProductCategory.objects.filter(
+                id__in=category_ids
+            )
+
+            if categories.count() != len(set(category_ids)):
+                return Response(
+                    {"error": "Invalid category selection"},
+                    status=400
+                )
+
+            shortcut.categories.set(categories)
+
+        shortcut.name = name
+        shortcut.save()
+
+        return Response({"message": "Shortcut updated successfully"})
+
+    def delete(self, request, pk):
+        shortcut = get_object_or_404(
+            CategoryReportShortcut,
+            pk=pk
+        )
+        shortcut.delete()
+
+        return Response({"message": "Shortcut deleted successfully"})

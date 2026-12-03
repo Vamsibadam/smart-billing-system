@@ -8,7 +8,10 @@ from .views import (
     ProductSalesReportAPIView,
     ExportCSVAPIView,
     ExportExcelAPIView,
-    ExportPDFAPIView
+    ExportPDFAPIView,
+    CategorySalesReportAPIView,
+    CategoryReportShortcutListAPIView,
+    CategoryReportShortcutDetailAPIView,
 )
 
 urlpatterns = [
@@ -54,5 +57,12 @@ urlpatterns = [
 path(
     "product/",
     ProductSalesReportAPIView.as_view()
+),
+
+path("category-sales/", CategorySalesReportAPIView.as_view()),
+path("category-shortcuts/", CategoryReportShortcutListAPIView.as_view()),
+path(
+    "category-shortcuts/<int:pk>/",
+    CategoryReportShortcutDetailAPIView.as_view()
 ),
 ]
